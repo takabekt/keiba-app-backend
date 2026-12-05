@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from models.horse import Horse
 from models.jockey import Jockey
 from models.next_race import NextRace
+from schemas import HorseCreateRequest, NextRaceCreateRequest
 
 def get_horses_with_next_race(
     db: Session,
@@ -131,3 +132,113 @@ def get_jockey_by_id(
         .filter(Jockey.id == jockey_id)
         .first()
     )
+
+def create_horse(
+    db: Session,
+    request: HorseCreateRequest,
+) -> Horse:
+    """
+    馬情報登録
+
+    リクエストで受け取った馬情報を
+    horseテーブルへ登録する。
+
+    Args:
+        db: データベースセッション
+        request: 馬情報登録リクエスト
+
+    Returns:
+        登録対象の馬情報。
+    """
+
+    # リクエストから馬情報を生成
+    horse = Horse(
+        # 馬名
+        name=request.horse_name,
+
+        # 性別区分
+        sex_type=request.sex_type,
+
+        # 生年月日
+        birth_date=request.birth_date,
+
+        # 血統（父）
+        sire=request.sire,
+
+        # 血統（母）
+        dam=request.dam,
+
+        # 血統（母父）
+        bms=request.bms,
+
+        # 脚質区分
+        running_style_type=request.running_style_type,
+
+        # 現役・引退区分
+        status_type=request.status_type,
+
+        # メモ
+        memo=request.memo,
+    )
+
+    # 馬情報をDBセッションへ追加
+    db.add(horse)
+
+    # SQLを実行し、登録した馬IDを取得
+    # この時点ではトランザクションを確定しない。
+    db.flush()
+
+    # 登録対象の馬情報を返却
+    return horse
+
+
+def create_next_race(
+    db: Session,
+    horse_id: int,
+    request: NextRaceCreateRequest,
+) -> NextRace:
+    """
+    次走情報登録
+
+    リクエストで受け取った次走情報を
+    next_raceテーブルへ登録する。
+
+    Args:
+        db: データベースセッション
+        horse_id: 登録した馬ID
+        request: 次走情報登録リクエスト
+
+    Returns:
+        登録対象の次走情報。
+    """
+
+    # リクエストから次走情報を生成
+    next_race = NextRace(
+        # 馬ID
+        horse_id=horse_id,
+
+        # レース名
+        race_name=request.race_name,
+
+        # 枠順
+        bracket_number=request.bracket_number,
+
+        # 馬番
+        horse_number=request.horse_number,
+
+        # 斤量
+        weight_carried=request.weight_carried,
+
+        # 騎手ID
+        jockey_id=request.jockey_id,
+    )
+
+    # 次走情報をDBセッションへ追加
+    db.add(next_race)
+
+    # SQLを実行し、登録した次走情報IDを取得
+    # この時点ではトランザクションを確定しない。
+    db.flush()
+
+    # 登録対象の次走情報を返却
+    return next_race

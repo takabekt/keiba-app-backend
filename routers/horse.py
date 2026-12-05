@@ -1,16 +1,23 @@
 """
 Keiba API - 馬情報APIルーティング
 
-馬情報検索画面で利用する馬一覧取得APIと、
+馬情報検索画面で利用する馬一覧取得API、
 指定された馬IDから馬基本情報・次走情報を取得する
-馬詳細取得APIを提供します。
+馬詳細取得API、および馬情報と次走情報を登録する
+馬情報登録APIを提供します。
 
 馬一覧取得APIでは、馬名および次走レース名による
 部分一致検索を行います。
 
 馬詳細取得APIでは、馬情報・次走情報・騎手情報を取得し、
 フロントエンド向けのレスポンスを生成します。
+
+馬情報登録APIでは、馬情報と任意の次走情報を登録します。
+馬情報と次走情報は同一トランザクションで処理し、
+データの整合性を担保します。
 """
+
+import logging
 
 from datetime import date
 from fastapi import (
@@ -25,16 +32,24 @@ from sqlalchemy.orm import Session
 
 from core.database import get_db
 from schemas import (
+    HorseCreateRequest,
+    HorseCreateResponse,
     HorseDetailResponse,
     HorseResponse,
+    NextRaceCreateResponse,
     NextRaceDetailResponse,
 )
 from repositories.horse_repository import (
+    create_horse,
+    create_next_race,
     get_horse_by_id,
     get_horses_with_next_race,
     get_jockey_by_id,
     get_next_race_by_horse_id,
 )
+
+# このファイル用のLoggerを取得
+logger = logging.getLogger(__name__)
 
 # 性別区分変換マップ
 SEX_TYPE_MAP = {
@@ -43,6 +58,8 @@ SEX_TYPE_MAP = {
     2: "セン"
 }
 
+# このRouter内のすべてのエンドポイントに
+# 「/api/horses」を共通のURLとして付与
 router = APIRouter(
     prefix="/api/horses",
     tags=["馬"]
@@ -59,7 +76,8 @@ def calculate_horse_age(
     """
     return date.today().year - birth_date.year
 
-
+# エンドポイント固有の追加パスはないため、
+# prefixと組み合わせた最終パスは「GET /api/horses」となる
 @router.get(
     "",
     response_model=list[HorseResponse]
@@ -123,7 +141,8 @@ async def get_horses(
 
     return result
 
-
+# 「/{horse_id}」をprefixの後ろに追加するため、
+# 最終パスは「GET /api/horses/{horse_id}」となる
 @router.get(
     "/{horse_id}",
     response_model=HorseDetailResponse,
@@ -177,12 +196,26 @@ async def get_horse_detail(
     # 次走情報が存在する場合
     if next_race is not None:
         next_race_response = NextRaceDetailResponse(
+            # 次走情報ID
             id=next_race.id,
+
+            # レース名
             race_name=next_race.race_name,
+
+            # 枠順
             bracket_number=next_race.bracket_number,
+
+            # 馬番
             horse_number=next_race.horse_number,
+
+            # 斤量
             weight_carried=next_race.weight_carried,
+
+            # 騎手ID
             jockey_id=next_race.jockey_id,
+
+            # 騎手名
+            # 騎手情報が存在しない場合はNone
             jockey_name=(
                 jockey.jockey_name
                 if jockey is not None
@@ -231,3 +264,167 @@ async def get_horse_detail(
         # 次走情報が存在しない場合はNone
         next_race=next_race_response,
     )
+
+# エンドポイント固有の追加パスはないため、
+# prefixと組み合わせた最終パスは「POST /api/horses」となる。
+# GETと同じパスだが、HTTPメソッドが異なるため別のAPIとして扱われる。
+@router.post(
+    "",
+    response_model=HorseCreateResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_horse_info(
+    request: HorseCreateRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    馬情報登録API
+
+    馬情報と任意の次走情報を
+    同一トランザクション内で登録する。
+
+    登録処理中にエラーが発生した場合は、
+    すべての登録処理をRollbackする。
+    """
+
+    try:
+        # 馬情報を登録
+        horse = create_horse(
+            db,
+            request,
+        )
+
+        # 次走情報登録結果の初期値
+        # 次走情報を登録しない場合はNoneのままとする
+        next_race = None
+
+        # 次走情報が入力されており、
+        # いずれかの項目に値が設定されている場合のみ登録する。
+        #
+        # 以下の場合は次走情報を登録しない。
+        # ・next_raceが未指定
+        # ・next_raceがnull
+        # ・next_raceが空オブジェクト（{}）
+        if (
+            # 次走情報が指定されていることを確認
+            request.next_race is not None
+
+            # 次走情報内のいずれかの項目が
+            # None以外であることを確認
+            and any(
+                value is not None
+                for value in (
+                    # レース名
+                    request.next_race.race_name,
+
+                    # 枠順
+                    request.next_race.bracket_number,
+
+                    # 馬番
+                    request.next_race.horse_number,
+
+                    # 斤量
+                    request.next_race.weight_carried,
+
+                    # 騎手ID
+                    request.next_race.jockey_id,
+                )
+            )
+        ):
+            # 登録したhorse.idを次走情報のhorse_idとして設定し、
+            # 次走情報登録Repository関数を呼び出す
+            next_race = create_next_race(
+                # データベースセッション
+                db,
+
+                # 登録した馬ID
+                horse.id,
+
+                # 次走情報登録リクエスト
+                request.next_race,
+            )
+
+        # 次走情報レスポンスの初期値
+        # 次走情報を登録していない場合はNoneのままとする
+        next_race_response = None
+
+        # 次走情報を登録した場合
+        if next_race is not None:
+            next_race_response = NextRaceCreateResponse(
+                # 次走情報ID
+                id=next_race.id,
+
+                # レース名
+                race_name=next_race.race_name,
+
+                # 枠順
+                bracket_number=next_race.bracket_number,
+
+                # 馬番
+                horse_number=next_race.horse_number,
+
+                # 斤量
+                weight_carried=next_race.weight_carried,
+
+                # 騎手ID
+                jockey_id=next_race.jockey_id,
+            )
+
+        # 馬情報登録APIレスポンスを生成
+        # Commit前にレスポンスを生成し、
+        # レスポンス生成でエラーが発生した場合もRollbackの対象とする
+        response = HorseCreateResponse(
+            # 馬ID
+            id=horse.id,
+
+            # 馬名
+            horse_name=horse.name,
+
+            # 性別区分
+            sex_type=horse.sex_type,
+
+            # 生年月日
+            birth_date=horse.birth_date,
+
+            # 血統（父）
+            sire=horse.sire,
+
+            # 血統（母）
+            dam=horse.dam,
+
+            # 血統（母父）
+            bms=horse.bms,
+
+            # 脚質区分
+            running_style_type=horse.running_style_type,
+
+            # 現役・引退区分
+            status_type=horse.status_type,
+
+            # メモ
+            memo=horse.memo,
+
+            # 次走情報
+            # 次走情報を登録していない場合はNone
+            next_race=next_race_response,
+        )
+
+        # horseとnext_raceの登録処理を確定
+        # next_raceを登録していない場合はhorseのみ確定する
+        db.commit()
+
+        # 登録結果を返却
+        return response
+
+    except Exception:
+        # 未確定のhorseとnext_raceの登録処理を取り消す
+        db.rollback()
+
+        # 例外情報とスタックトレースをログへ出力
+        logger.exception(
+            "馬情報登録処理でエラーが発生しました。"
+        )
+
+        # 例外を再送出し、
+        # 既存の共通例外ハンドラーへ処理を引き渡す
+        raise

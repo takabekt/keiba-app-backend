@@ -75,6 +75,15 @@ class UserResponse(BaseModel):
     name: str
 
 
+class SuccessResponse(BaseModel):
+    """
+    共通成功レスポンス
+    """
+
+    # 成功メッセージ
+    message: str
+
+
 class AuthCheckResponse(BaseModel):
     """
     認証確認レスポンス
@@ -196,7 +205,8 @@ class HorseDetailResponse(BaseModel):
     # 次走情報が存在しない場合はNone
     next_race: NextRaceDetailResponse | None = None
 
-class NextRaceCreateRequest(BaseModel):
+
+class NextRaceSaveRequest(BaseModel):
     """
     次走情報登録リクエスト
 
@@ -234,6 +244,7 @@ class NextRaceCreateRequest(BaseModel):
         le=99.9,
         multiple_of=0.1,
         description="斤量",
+        examples=[57.0],
     )
 
     # 騎手ID
@@ -243,7 +254,8 @@ class NextRaceCreateRequest(BaseModel):
         description="騎手ID",
     )
 
-class HorseCreateRequest(BaseModel):
+
+class HorseSaveRequest(BaseModel):
     """
     馬情報登録リクエスト
 
@@ -314,7 +326,8 @@ class HorseCreateRequest(BaseModel):
 
     # 次走情報
     # 次走情報を登録しない場合はNone
-    next_race: NextRaceCreateRequest | None = None
+    next_race: NextRaceSaveRequest | None = None
+
 
 class NextRaceCreateResponse(BaseModel):
     """
@@ -340,6 +353,7 @@ class NextRaceCreateResponse(BaseModel):
 
     # 騎手ID
     jockey_id: int | None = None
+
 
 class HorseCreateResponse(BaseModel):
     """

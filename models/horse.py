@@ -8,10 +8,13 @@ from sqlalchemy import (
     BigInteger,
     Column,
     Date,
+    DateTime,
     SmallInteger,
     String,
     Text,
+    func,
 )
+
 from core.database import Base
 
 
@@ -20,6 +23,7 @@ class Horse(Base):
     馬マスタテーブル (horse)
     競走馬の情報を管理するモデル
     """
+
     __tablename__ = "horse"
 
     # ID
@@ -83,4 +87,9 @@ class Horse(Base):
     memo = Column(
         Text,
         nullable=True,
+    )
+
+    # 更新日時
+    updated_at = Column(
+        DateTime, nullable=False, server_default=func.now(), onupdate=func.now()
     )

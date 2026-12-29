@@ -7,12 +7,13 @@ SQLAlchemyを使用して、PostgreSQL(Neon)データベースの
 from sqlalchemy import (
     BigInteger,
     Column,
+    DateTime,
     ForeignKey,
     Numeric,
     SmallInteger,
     String,
+    func,
 )
-
 
 from core.database import Base
 
@@ -71,4 +72,9 @@ class NextRace(Base):
         BigInteger,
         ForeignKey("jockey.id"),
         nullable=True,
+    )
+
+    # 更新日時
+    updated_at = Column(
+        DateTime, nullable=False, server_default=func.now(), onupdate=func.now()
     )

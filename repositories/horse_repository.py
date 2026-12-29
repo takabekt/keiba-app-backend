@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 from models.horse import Horse
 from models.jockey import Jockey
 from models.next_race import NextRace
-from schemas import HorseCreateRequest, NextRaceCreateRequest
+from schemas import HorseSaveRequest, NextRaceSaveRequest
+
 
 def get_horses_with_next_race(
     db: Session,
@@ -37,12 +38,9 @@ def get_horses_with_next_race(
     """
 
     # 馬情報と次走情報を外部結合
-    query = (
-        db.query(Horse, NextRace)
-        .outerjoin(
-            NextRace,
-            Horse.id == NextRace.horse_id,
-        )
+    query = db.query(Horse, NextRace).outerjoin(
+        NextRace,
+        Horse.id == NextRace.horse_id,
     )
 
     # 検索キーワードが指定された場合
@@ -58,11 +56,8 @@ def get_horses_with_next_race(
         )
 
     # 馬名順で取得
-    return (
-        query
-        .order_by(Horse.name)
-        .all()
-    )
+    return query.order_by(Horse.name).all()
+
 
 def get_horse_by_id(
     db: Session,
@@ -81,11 +76,8 @@ def get_horse_by_id(
         対象の馬情報。存在しない場合はNone。
     """
 
-    return (
-        db.query(Horse)
-        .filter(Horse.id == horse_id)
-        .first()
-    )
+    return db.query(Horse).filter(Horse.id == horse_id).first()
+
 
 def get_next_race_by_horse_id(
     db: Session,
@@ -104,11 +96,8 @@ def get_next_race_by_horse_id(
         対象馬の次走情報。存在しない場合はNone。
     """
 
-    return (
-        db.query(NextRace)
-        .filter(NextRace.horse_id == horse_id)
-        .first()
-    )
+    return db.query(NextRace).filter(NextRace.horse_id == horse_id).first()
+
 
 def get_jockey_by_id(
     db: Session,
@@ -127,15 +116,12 @@ def get_jockey_by_id(
         対象の騎手情報。存在しない場合はNone。
     """
 
-    return (
-        db.query(Jockey)
-        .filter(Jockey.id == jockey_id)
-        .first()
-    )
+    return db.query(Jockey).filter(Jockey.id == jockey_id).first()
+
 
 def create_horse(
     db: Session,
-    request: HorseCreateRequest,
+    request: HorseSaveRequest,
 ) -> Horse:
     """
     馬情報登録
@@ -155,28 +141,20 @@ def create_horse(
     horse = Horse(
         # 馬名
         name=request.horse_name,
-
         # 性別区分
         sex_type=request.sex_type,
-
         # 生年月日
         birth_date=request.birth_date,
-
         # 血統（父）
         sire=request.sire,
-
         # 血統（母）
         dam=request.dam,
-
         # 血統（母父）
         bms=request.bms,
-
         # 脚質区分
         running_style_type=request.running_style_type,
-
         # 現役・引退区分
         status_type=request.status_type,
-
         # メモ
         memo=request.memo,
     )
@@ -195,7 +173,7 @@ def create_horse(
 def create_next_race(
     db: Session,
     horse_id: int,
-    request: NextRaceCreateRequest,
+    request: NextRaceSaveRequest,
 ) -> NextRace:
     """
     次走情報登録
@@ -216,19 +194,14 @@ def create_next_race(
     next_race = NextRace(
         # 馬ID
         horse_id=horse_id,
-
         # レース名
         race_name=request.race_name,
-
         # 枠順
         bracket_number=request.bracket_number,
-
         # 馬番
         horse_number=request.horse_number,
-
         # 斤量
         weight_carried=request.weight_carried,
-
         # 騎手ID
         jockey_id=request.jockey_id,
     )
@@ -242,3 +215,89 @@ def create_next_race(
 
     # 登録対象の次走情報を返却
     return next_race
+
+
+def update_horse(
+    db: Session,
+    horse: Horse,
+    request: HorseSaveRequest,
+) -> None:
+    """
+    馬情報更新
+
+    リクエストで受け取った馬情報を
+    horseテーブルへ更新する。
+
+    Args:
+        db: データベースセッション
+        horse: 更新対象の馬情報
+        request: 馬情報更新リクエスト
+    """
+
+    # リクエストから馬情報を更新
+    # 馬名
+    horse.name = request.horse_name
+    # 性別区分
+    horse.sex_type = request.sex_type
+    # 生年月日
+    horse.birth_date = request.birth_date
+    # 血統（父）
+    horse.sire = request.sire
+    # 血統（母）
+    horse.dam = request.dam
+    # 血統（母父）
+    horse.bms = request.bms
+    # 脚質区分
+    horse.running_style_type = request.running_style_type
+    # 現役・引退区分
+    horse.status_type = request.status_type
+    # メモ
+    horse.memo = request.memo
+
+
+def update_next_race(
+    db: Session,
+    next_race: NextRace,
+    request: NextRaceSaveRequest,
+) -> None:
+    """
+    次走情報更新
+
+    リクエストで受け取った次走情報を
+    next_raceテーブルへ更新する。
+
+    Args:
+        db: データベースセッション
+        next_race: 更新対象の次走情報
+        request: 次走情報更新リクエスト
+    """
+
+    # リクエストから次走情報を更新
+    # レース名
+    next_race.race_name = request.race_name
+    # 枠順
+    next_race.bracket_number = request.bracket_number
+    # 馬番
+    next_race.horse_number = request.horse_number
+    # 斤量
+    next_race.weight_carried = request.weight_carried
+    # 騎手ID
+    next_race.jockey_id = request.jockey_id
+
+
+def delete_next_race(
+    db: Session,
+    next_race: NextRace,
+) -> None:
+    """
+    次走情報削除
+
+    指定された次走情報をnext_raceテーブルから削除する。
+
+    Args:
+        db: データベースセッション
+        next_race: 削除対象の次走情報
+    """
+
+    # 次走情報をDBセッションから削除
+    db.delete(next_race)

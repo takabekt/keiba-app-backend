@@ -33,6 +33,7 @@ from core.database import get_db
 from repositories.horse_repository import (
     create_horse,
     create_next_race,
+    delete_horse,
     delete_next_race,
     get_horse_by_id,
     get_horses_with_next_race,
@@ -476,6 +477,72 @@ async def update_horse_info(
 
         # 例外情報とスタックトレースをログへ出力
         logger.exception("馬情報更新処理でエラーが発生しました。")
+
+        # 例外を再送出し、
+        # 既存の共通例外ハンドラーへ処理を引き渡す
+        raise
+
+@router.delete(
+    "/{horse_id}",
+    response_model=SuccessResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def delete_horse_info(
+    horse_id: int,
+    db: Session = Depends(get_db),
+):
+    """
+    馬情報削除API
+
+    指定された馬IDをもとに、
+    馬情報を同一トランザクション内で削除する。
+    削除処理中にエラーが発生した場合は、すべての削除処理をRollbackする。
+
+    Args:
+        horse_id: 削除対象の馬ID
+        db: データベースセッション
+
+    Returns:
+        削除成功メッセージ
+    """
+
+    # 馬IDによる馬情報取得
+    horse = get_horse_by_id(
+        db,
+        horse_id,
+    )
+
+    # 対象馬が存在しない場合
+    if horse is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="指定された馬情報が存在しません。",
+        )
+
+    try:
+        # 馬情報を削除する
+        delete_horse(
+            db,
+            horse,
+        )
+
+        # 削除成功レスポンスを生成
+        response = SuccessResponse(
+            message="馬情報を削除しました。",
+        )
+
+        # 削除処理を確定
+        db.commit()
+
+        # 削除メッセージを返却
+        return response
+
+    except Exception:
+        # 未確定のhorseとnext_raceの削除処理を取り消す
+        db.rollback()
+
+        # 例外情報とスタックトレースをログへ出力
+        logger.exception("馬情報削除処理でエラーが発生しました。")
 
         # 例外を再送出し、
         # 既存の共通例外ハンドラーへ処理を引き渡す

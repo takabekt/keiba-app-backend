@@ -301,3 +301,23 @@ def delete_next_race(
 
     # 次走情報をDBセッションから削除
     db.delete(next_race)
+
+def delete_horse(
+    db: Session,
+    horse: Horse,
+) -> None:
+    """
+    馬情報削除
+
+
+    指定された馬情報をhorseテーブルから削除する。
+    関連する次走情報・レース回顧情報はDBのON DELETE CASCADEにより削除される。
+
+    Args:
+        db: データベースセッション
+        horse: 削除対象の馬情報
+    """
+
+
+    # 馬情報をDBセッションから削除
+    db.delete(horse)
